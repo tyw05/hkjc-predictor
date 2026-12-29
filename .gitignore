@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Runtime outputs and local SQLite database
+data/snapshots.db
+data/snapshots.db-journal
+data/snapshots.db-wal
+data/snapshots.db-shm
+data/cache/
+out/
+
+# Environment variables / local secrets
+.env
+.env.*
+!.env.example

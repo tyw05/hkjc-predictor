@@ -1,0 +1,36 @@
+# HKJC Predictor Configuration
+
+model:
+  temperature: 1.15
+  weights:
+    form: 0.40
+    market: 0.30
+    jockey: 0.18
+    draw: 0.12
+  draw_weight_formula:
+    base_score: 50.0
+    draw_reference: 8
+    draw_coefficient: 2.2
+    weight_reference: 126
+    weight_coefficient: 0.9
+
+staking:
+  default_bankroll_hkd: 10000
+  default_kelly_fraction: 0.25
+  max_bet_fraction: 0.25
+  stake_rounding_hkd: 10
+
+odds_movement:
+  steamer_threshold: -0.20
+  drifter_threshold: 0.25
+
+storage:
+  sqlite_path: "data/snapshots.db"
+
+hkjc_adapter:
+  timeout_seconds: 10.0
+  max_retries: 3
+  min_request_interval_seconds: 1.5
+  cache_dir: "data/cache"
+  # Set via environment variables (never hardcode secrets):
+  # HKJC_API_URL, HKJC_API_KEY, HKJC_API_MODE (rest | graphql)
