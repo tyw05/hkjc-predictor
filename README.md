@@ -33,11 +33,12 @@ pip install -r requirements.txt
 # 1. 使用離線示範數據執行分析
 python -m src.cli analyze --provider mock --strategy ev --bankroll 10000 --kelly 0.25
 
-# 2. 讀取本地排位 CSV 並匯出 JSON / CSV / Gemini 複核摘要
+# 2. 讀取本地排位 CSV 並匯出 JSON / CSV / Gemini 複核摘要 / 賽前通知卡（含模擬估算勝率）
 python -m src.cli analyze --provider csv --input data/sample_race.csv \
   --export-json out/result.json \
   --export-csv out/result.csv \
-  --print-gemini-prompt
+  --print-gemini-prompt \
+  --print-notification
 
 # 3. 記錄賠率快照入 SQLite（供賽馬日排程 T-60 / T-30 / T-15 使用）
 python -m src.cli snapshot --provider csv --input data/sample_race.csv --minutes-to-post 30

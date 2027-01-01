@@ -14,7 +14,13 @@ from src.providers.base import RaceDataProvider
 from src.providers.csv_provider import CsvRaceProvider
 from src.providers.hkjc_adapter import HKJCLiveAdapter
 from src.providers.mock_provider import MockRaceProvider
-from src.reporter import build_gemini_prompt, export_csv, export_json, format_cli_table
+from src.reporter import (
+    build_gemini_prompt,
+    build_notification_summary,
+    export_csv,
+    export_json,
+    format_cli_table,
+)
 from src.simulator import (
     format_simulation_report,
     run_csv_backtest_simulation,
@@ -109,6 +115,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--print-gemini-prompt",
         action="store_true",
         help="Print a compact summary prompt ready to paste into Gemini for cross-checking.",
+    )
+    analyze_cmd.add_argument(
+        "--print-notification",
+        action="store_true",
+        help="Print a compact race-day notification card including simulation estimated win/place rates.",
     )
 
     # Subcommand: snapshot
@@ -270,6 +281,39 @@ def main(argv: Optional[list[str]] = None) -> int:
             print("GEMINI 複核摘要 Prompt（可直接複製貼上）")
             print("=" * 96)
             print(build_gemini_prompt(prediction))
+
+        if args.print_notification:
+            only_bet = prediction.action_signal == "BET"
+            sim_win = run_monte_carlo_simulation(
+                trials=200,
+                bets_per_trial=30,
+                pool_races=200,
+                stake_hkd=10.0,
+                strategy=args.strategy,
+                bet_type="win",
+                only_bet_signal=only_bet,
+                config=config,
+            )
+            sim_place = run_monte_carlo_simulation(
+                trials=200,
+                bets_per_trial=30,
+                pool_races=200,
+                stake_hkd=10.0,
+                strategy=args.strategy,
+                bet_type="place",
+                only_bet_signal=only_bet,
+                config=config,
+            )
+            print("\n" + "=" * 96)
+            print(
+                build_notification_summary(
+                    prediction=prediction,
+                    sim_win_rate_pct=sim_win.hit_rate_pct,
+                    sim_place_rate_pct=sim_place.hit_rate_pct,
+                    sim_max_losing_streak=sim_win.max_losing_streak,
+                )
+            )
+            print("=" * 96)
 
         return 0
 

@@ -223,3 +223,33 @@ def build_gemini_prompt(prediction: Prediction, top_n: int = 5) -> str:
     lines.append("3. 針對以上 Steamer / Drifter 異動，應否調整分數凱利注碼？")
 
     return "\n".join(lines)
+
+
+def build_notification_summary(
+    prediction: Prediction,
+    sim_win_rate_pct: float,
+    sim_place_rate_pct: float,
+    sim_max_losing_streak: int,
+    stake_hkd: float = 10.0,
+) -> str:
+    """Format a compact race-day notification message with race, horse, and simulation win/place rates."""
+    if prediction.best_pick is None:
+        return (
+            f"【賽馬提醒】{prediction.race_id}（{prediction.venue} {prediction.distance_m}m）"
+            f"暫無有效出賽馬匹可供推薦。"
+        )
+
+    bp = prediction.best_pick
+    recommended_pool = "位置 (Place)" if bp.win_odds >= 3.5 else "獨贏 (Win) / 位置 (Place)"
+    place_odds_str = f" / 位置 {bp.place_odds:.2f}" if bp.place_odds is not None else ""
+    lines = [
+        f"【HKJC 賽前提醒】{prediction.race_id} | {prediction.race_date} | {prediction.venue} {prediction.distance_m}m",
+        f"• 建議買法：#{bp.horse_no} {bp.horse_name}（{bp.jockey_trainer}，{bp.draw}檔）| {recommended_pool} HK${stake_hkd:,.0f}",
+        f"• 信心評級：{prediction.action_signal}（{prediction.confidence_tier}，首兩名勝率差 +{prediction.top_prob_margin_pct:.2f}%）",
+        f"• 賠率與模型：獨贏 {bp.win_odds:.2f}{place_odds_str} | 市場去水 {bp.fair_market_prob * 100:.1f}% | 模型估算勝率 {bp.model_prob * 100:.1f}%",
+        f"• 模擬估算勝率 (Simulation)：獨贏 {sim_win_rate_pct:.1f}% | 位置 {sim_place_rate_pct:.1f}%（最長連輸 {sim_max_losing_streak} 場）",
+    ]
+    if prediction.skip_reasons:
+        lines.append(f"• 風險提示：{'；'.join(prediction.skip_reasons)}")
+    lines.append("• 備註：以上屬統計模擬參考，請量力而為。")
+    return "\n".join(lines)

@@ -208,3 +208,11 @@ def test_api_simulate_endpoint(tmp_path: Path) -> None:
     assert payload["bet_type"] == "place"
     assert payload["only_bet_signal"] is True
     assert payload["races_evaluated"] == 60
+
+
+def test_cli_analyze_print_notification(capsys) -> None:
+    code = cli_main(["analyze", "--provider", "mock", "--strategy", "win", "--print-notification"])
+    assert code == 0
+    captured = capsys.readouterr().out
+    assert "【HKJC 賽前提醒】" in captured
+    assert "模擬估算勝率 (Simulation)" in captured
