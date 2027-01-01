@@ -214,5 +214,39 @@ def test_cli_analyze_print_notification(capsys) -> None:
     code = cli_main(["analyze", "--provider", "mock", "--strategy", "win", "--print-notification"])
     assert code == 0
     captured = capsys.readouterr().out
-    assert "【HKJC 賽前提醒】" in captured
+    assert "【HKJC 賽前提醒" in captured
+    assert "★ 首選：" in captured
+    assert "副選/配腳 #2：" in captured
     assert "模擬估算勝率 (Simulation)" in captured
+
+
+def test_cli_analyze_multi_race_meeting_notification(tmp_path: Path, capsys) -> None:
+    csv_file = tmp_path / "meeting.csv"
+    csv_file.write_text(
+        "\n".join(
+            [
+                "race_id,race_date,venue,distance_m,horse_no,horse_name,jockey_trainer,win_odds,place_odds,form_score,jt_score,draw,weight_lbs",
+                "HV_20270106_R01,2027-01-06,HV,1200,1,StrongFav1,Purton/Size,2.4,1.3,90,92,2,128",
+                "HV_20270106_R01,2027-01-06,HV,1200,2,Backup1,Teetan/Cruz,5.2,1.9,76,75,4,124",
+                "HV_20270106_R01,2027-01-06,HV,1200,3,Mid1,Ho/Lui,9.0,2.7,66,68,7,120",
+                "HV_20270106_R01,2027-01-06,HV,1200,4,Long1,Wong/Fownes,20.0,5.0,55,58,10,118",
+                "HV_20270106_R05,2027-01-06,HV,1650,1,StrongFav5,Bowman/Hayes,2.5,1.3,89,90,3,127",
+                "HV_20270106_R05,2027-01-06,HV,1650,2,Backup5,Badal/Ng,5.5,2.0,74,76,5,123",
+                "HV_20270106_R05,2027-01-06,HV,1650,3,Mid5,Chung/Yip,10.0,2.9,65,67,8,120",
+                "HV_20270106_R05,2027-01-06,HV,1650,4,Long5,Leung/Man,22.0,5.2,52,55,11,117",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    code = cli_main(
+        ["analyze", "--provider", "csv", "--input", str(csv_file), "--strategy", "win", "--print-notification"]
+    )
+    assert code == 0
+    captured = capsys.readouterr().out
+    assert "【HKJC 賽前提醒｜全場總覽】" in captured
+    assert "HV_20270106_R01" in captured
+    assert "HV_20270106_R05" in captured
+    assert "StrongFav1" in captured
+    assert "Backup1" in captured
+    assert "StrongFav5" in captured
+    assert "Backup5" in captured

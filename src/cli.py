@@ -16,6 +16,7 @@ from src.providers.hkjc_adapter import HKJCLiveAdapter
 from src.providers.mock_provider import MockRaceProvider
 from src.reporter import (
     build_gemini_prompt,
+    build_meeting_notification_summary,
     build_notification_summary,
     export_csv,
     export_json,
@@ -283,7 +284,23 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(build_gemini_prompt(prediction))
 
         if args.print_notification:
-            only_bet = prediction.action_signal == "BET"
+            all_races = [race] if args.race_id else provider.fetch_races()
+            if len(all_races) > 1:
+                all_predictions = [
+                    analyze_race(
+                        race=r,
+                        strategy=args.strategy,
+                        bankroll=args.bankroll,
+                        kelly_multiplier=args.kelly,
+                        config=config,
+                    )
+                    for r in all_races
+                ]
+                only_bet = any(p.action_signal == "BET" for p in all_predictions)
+            else:
+                all_predictions = [prediction]
+                only_bet = prediction.action_signal == "BET"
+
             sim_win = run_monte_carlo_simulation(
                 trials=200,
                 bets_per_trial=30,
@@ -305,14 +322,24 @@ def main(argv: Optional[list[str]] = None) -> int:
                 config=config,
             )
             print("\n" + "=" * 96)
-            print(
-                build_notification_summary(
-                    prediction=prediction,
-                    sim_win_rate_pct=sim_win.hit_rate_pct,
-                    sim_place_rate_pct=sim_place.hit_rate_pct,
-                    sim_max_losing_streak=sim_win.max_losing_streak,
+            if len(all_predictions) > 1:
+                print(
+                    build_meeting_notification_summary(
+                        predictions=all_predictions,
+                        sim_win_rate_pct=sim_win.hit_rate_pct,
+                        sim_place_rate_pct=sim_place.hit_rate_pct,
+                        sim_max_losing_streak=sim_win.max_losing_streak,
+                    )
                 )
-            )
+            else:
+                print(
+                    build_notification_summary(
+                        prediction=prediction,
+                        sim_win_rate_pct=sim_win.hit_rate_pct,
+                        sim_place_rate_pct=sim_place.hit_rate_pct,
+                        sim_max_losing_streak=sim_win.max_losing_streak,
+                    )
+                )
             print("=" * 96)
 
         return 0

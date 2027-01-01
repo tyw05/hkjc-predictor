@@ -225,31 +225,104 @@ def build_gemini_prompt(prediction: Prediction, top_n: int = 5) -> str:
     return "\n".join(lines)
 
 
+def _format_race_horses_block(
+    prediction: Prediction,
+    stake_hkd: float = 10.0,
+    top_k: int = 2,
+) -> list[str]:
+    """Format primary and secondary contender lines for a single race."""
+    lines: list[str] = []
+    if prediction.best_pick is None or not prediction.runners:
+        lines.append(f"  {prediction.race_id}（{prediction.venue} {prediction.distance_m}m）：暫無有效出賽馬匹。")
+        return lines
+
+    bp = prediction.best_pick
+    recommended_pool = "位置 (Place)" if bp.win_odds >= 3.5 else "獨贏 (Win) / 位置 (Place)"
+    place_odds_str = f" / 位置 {bp.place_odds:.2f}" if bp.place_odds is not None else ""
+    lines.append(
+        f"▶ {prediction.race_id} | {prediction.venue} {prediction.distance_m}m | "
+        f"評級: {prediction.action_signal} ({prediction.confidence_tier}, 勝率差 +{prediction.top_prob_margin_pct:.2f}%)"
+    )
+    lines.append(
+        f"  ★ 首選：#{bp.horse_no} {bp.horse_name}（{bp.jockey_trainer}，{bp.draw}檔）| "
+        f"獨贏 {bp.win_odds:.2f}{place_odds_str} | 去水 {bp.fair_market_prob * 100:.1f}% / 模型 {bp.model_prob * 100:.1f}% | "
+        f"建議：{recommended_pool} HK${stake_hkd:,.0f}"
+    )
+
+    # Secondary / backup contenders (ranked by model_prob, excluding best_pick)
+    backups = [r for r in prediction.runners if r.horse_no != bp.horse_no][: max(0, top_k - 1)]
+    for idx, runner in enumerate(backups, start=2):
+        b_place = f" / 位置 {runner.place_odds:.2f}" if runner.place_odds is not None else ""
+        tag_note = f" [{runner.movement_tag}]" if runner.movement_tag != "stable" else ""
+        lines.append(
+            f"  • 副選/配腳 #{idx}：#{runner.horse_no} {runner.horse_name}（{runner.jockey_trainer}，{runner.draw}檔）| "
+            f"獨贏 {runner.win_odds:.2f}{b_place}{tag_note} | 去水 {runner.fair_market_prob * 100:.1f}% / 模型 {runner.model_prob * 100:.1f}%"
+        )
+
+    if prediction.skip_reasons:
+        lines.append(f"  ⚠ 風險提示：{'；'.join(prediction.skip_reasons)}")
+    return lines
+
+
 def build_notification_summary(
     prediction: Prediction,
     sim_win_rate_pct: float,
     sim_place_rate_pct: float,
     sim_max_losing_streak: int,
     stake_hkd: float = 10.0,
+    top_k: int = 2,
 ) -> str:
-    """Format a compact race-day notification message with race, horse, and simulation win/place rates."""
-    if prediction.best_pick is None:
-        return (
-            f"【賽馬提醒】{prediction.race_id}（{prediction.venue} {prediction.distance_m}m）"
-            f"暫無有效出賽馬匹可供推薦。"
-        )
-
-    bp = prediction.best_pick
-    recommended_pool = "位置 (Place)" if bp.win_odds >= 3.5 else "獨贏 (Win) / 位置 (Place)"
-    place_odds_str = f" / 位置 {bp.place_odds:.2f}" if bp.place_odds is not None else ""
+    """Format a compact race-day notification message with multiple horses and simulation win/place rates."""
     lines = [
         f"【HKJC 賽前提醒】{prediction.race_id} | {prediction.race_date} | {prediction.venue} {prediction.distance_m}m",
-        f"• 建議買法：#{bp.horse_no} {bp.horse_name}（{bp.jockey_trainer}，{bp.draw}檔）| {recommended_pool} HK${stake_hkd:,.0f}",
-        f"• 信心評級：{prediction.action_signal}（{prediction.confidence_tier}，首兩名勝率差 +{prediction.top_prob_margin_pct:.2f}%）",
-        f"• 賠率與模型：獨贏 {bp.win_odds:.2f}{place_odds_str} | 市場去水 {bp.fair_market_prob * 100:.1f}% | 模型估算勝率 {bp.model_prob * 100:.1f}%",
-        f"• 模擬估算勝率 (Simulation)：獨贏 {sim_win_rate_pct:.1f}% | 位置 {sim_place_rate_pct:.1f}%（最長連輸 {sim_max_losing_streak} 場）",
     ]
-    if prediction.skip_reasons:
-        lines.append(f"• 風險提示：{'；'.join(prediction.skip_reasons)}")
+    lines.extend(_format_race_horses_block(prediction, stake_hkd=stake_hkd, top_k=top_k))
+    lines.append(
+        f"• 模擬估算勝率 (Simulation)：獨贏 {sim_win_rate_pct:.1f}% | 位置 {sim_place_rate_pct:.1f}%（最長連輸 {sim_max_losing_streak} 場）"
+    )
+    lines.append("• 備註：以上屬統計模擬參考，請量力而為。")
+    return "\n".join(lines)
+
+
+def build_meeting_notification_summary(
+    predictions: list[Prediction],
+    sim_win_rate_pct: float,
+    sim_place_rate_pct: float,
+    sim_max_losing_streak: int,
+    stake_hkd: float = 10.0,
+    top_k: int = 2,
+) -> str:
+    """Format a full-meeting notification listing all BET races (with multiple horses each) and simulation rates."""
+    if not predictions:
+        return "【HKJC 賽前提醒】暫無賽事數據。"
+
+    first = predictions[0]
+    bet_races = [p for p in predictions if p.action_signal == "BET" and p.best_pick is not None]
+    bet_races.sort(key=lambda p: p.top_prob_margin_pct, reverse=True)
+
+    lines = [
+        f"【HKJC 賽前提醒｜全場總覽】{first.race_date} | {first.venue}（共 {len(predictions)} 場）",
+    ]
+
+    if bet_races:
+        bet_ids = ", ".join(p.race_id for p in bet_races)
+        lines.append(f"• 高信心 BET 場次：共 {len(bet_races)} 場（{bet_ids}）")
+        lines.append("-" * 88)
+        for pred in bet_races:
+            lines.extend(_format_race_horses_block(pred, stake_hkd=stake_hkd, top_k=top_k))
+            lines.append("")
+    else:
+        watch_races = [p for p in predictions if p.best_pick is not None]
+        watch_races.sort(key=lambda p: p.top_prob_margin_pct, reverse=True)
+        lines.append("• 今次未有完全符合 BET 高信心場次，建議觀望（以下列出最接近嘅 WATCH 候選）：")
+        lines.append("-" * 88)
+        for pred in watch_races[:3]:
+            lines.extend(_format_race_horses_block(pred, stake_hkd=stake_hkd, top_k=top_k))
+            lines.append("")
+
+    lines.append("-" * 88)
+    lines.append(
+        f"• 模擬估算勝率 (Simulation)：獨贏 {sim_win_rate_pct:.1f}% | 位置 {sim_place_rate_pct:.1f}%（最長連輸 {sim_max_losing_streak} 場）"
+    )
     lines.append("• 備註：以上屬統計模擬參考，請量力而為。")
     return "\n".join(lines)
