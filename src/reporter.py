@@ -48,8 +48,15 @@ def format_cli_table(prediction: Prediction) -> str:
         f"Overround: {prediction.market_overround:.4f} (抽水 {prediction.takeout_pct:.2f}%)"
     )
     lines.append(
-        f"有效馬匹: {prediction.active_runner_count} 匹 | 已過濾退賽/無效馬匹: {prediction.excluded_runner_count} 匹"
+        f"有效馬匹: {prediction.active_runner_count} 匹 | 已過濾: {prediction.excluded_runner_count} 匹 | "
+        f"初出馬: {prediction.debut_runner_count} 匹 | 模式: {prediction.model_mode}"
     )
+    lines.append(
+        f"信心評級: {prediction.confidence_tier} | 實戰建議: {prediction.action_signal} | "
+        f"首兩名勝率差: +{prediction.top_prob_margin_pct:.2f}%"
+    )
+    if prediction.skip_reasons:
+        lines.append(f"風險提示: {'；'.join(prediction.skip_reasons)}")
     lines.append(header_bar)
 
     if not prediction.runners:
@@ -142,6 +149,7 @@ def export_csv(prediction: Prediction, output_path: str | Path) -> Path:
         "jt_score",
         "win_odds",
         "open_odds",
+        "place_odds",
         "fair_market_prob",
         "model_prob",
         "edge_pct",
@@ -154,7 +162,7 @@ def export_csv(prediction: Prediction, output_path: str | Path) -> Path:
     ]
 
     with path.open("w", encoding="utf-8-sig", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
         for r in prediction.runners:
             row = r.model_dump(mode="json")
@@ -181,8 +189,8 @@ def build_gemini_prompt(prediction: Prediction, top_n: int = 5) -> str:
         "請幫我以香港賽馬數據分析師角度複核以下量化模型結果，並指出潛在盲點（例如步速、場地偏利、檔位偏差或臨場熱錢異動風險）：",
         "",
         f"【賽事資料】{prediction.race_id} | {prediction.race_date} | {prediction.venue} {prediction.distance_m}m",
-        f"【市場結構】Overround: {prediction.market_overround:.4f} | 估算抽水: {prediction.takeout_pct:.2f}% | 有效馬匹: {prediction.active_runner_count} 匹",
-        f"【選馬策略】{prediction.strategy.upper()} | 本金: HK${prediction.bankroll_hkd:,.0f} | 凱利系數: {prediction.kelly_multiplier:.2f}",
+        f"【市場結構】Overround: {prediction.market_overround:.4f} | 估算抽水: {prediction.takeout_pct:.2f}% | 有效馬匹: {prediction.active_runner_count} 匹（初出 {prediction.debut_runner_count} 匹）",
+        f"【選馬策略】{prediction.strategy.upper()} ({prediction.model_mode}) | 信心評級: {prediction.confidence_tier} | 建議: {prediction.action_signal} | 首兩名勝率差: +{prediction.top_prob_margin_pct:.2f}%",
         "",
     ]
 

@@ -60,7 +60,9 @@ def parse_races_from_dataframe(df: pd.DataFrame) -> list[Race]:
         distance_m = int(_clean_value(row["distance_m"]))
 
         open_odds = _clean_value(row["open_odds"]) if "open_odds" in df.columns else None
+        place_odds = _clean_value(row["place_odds"]) if "place_odds" in df.columns else None
         non_starter = _clean_value(row["non_starter"]) if "non_starter" in df.columns else False
+        is_debut = _clean_value(row["is_debut"]) if "is_debut" in df.columns else False
 
         runner = Runner(
             horse_no=int(_clean_value(row["horse_no"])),
@@ -68,11 +70,13 @@ def parse_races_from_dataframe(df: pd.DataFrame) -> list[Race]:
             jockey_trainer=str(_clean_value(row["jockey_trainer"])).strip(),
             win_odds=float(_clean_value(row["win_odds"])),
             open_odds=float(open_odds) if open_odds is not None and str(open_odds).strip() != "" else None,
+            place_odds=float(place_odds) if place_odds is not None and str(place_odds).strip() != "" else None,
             form_score=float(_clean_value(row["form_score"])),
             jt_score=float(_clean_value(row["jt_score"])),
             draw=int(_clean_value(row["draw"])),
             weight_lbs=int(_clean_value(row["weight_lbs"])),
             non_starter=non_starter if non_starter is not None else False,
+            is_debut=is_debut if is_debut is not None else False,
         )
 
         if race_id not in races_map:

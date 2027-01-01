@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field, field_validator
 
 StrategyType = Literal["ev", "win", "kelly"]
 MovementTag = Literal["steamer", "drifter", "stable"]
+ConfidenceTier = Literal["HIGH", "MEDIUM", "LOW"]
+ActionSignal = Literal["BET", "WATCH", "SKIP"]
 
 
 class Runner(BaseModel):
@@ -18,15 +20,17 @@ class Runner(BaseModel):
     jockey_trainer: str = Field(..., min_length=1)
     win_odds: float = Field(..., description="Latest win odds; runners with <= 1.0 are excluded by engine")
     open_odds: Optional[float] = Field(default=None, description="Opening win odds for movement detection")
+    place_odds: Optional[float] = Field(default=None, description="Latest place odds (optional sharp-money signal)")
     form_score: float = Field(..., ge=0.0, le=100.0)
     jt_score: float = Field(..., ge=0.0, le=100.0)
     draw: int = Field(..., ge=1, le=24)
     weight_lbs: int = Field(..., ge=90, le=160)
     non_starter: bool = Field(default=False)
+    is_debut: bool = Field(default=False, description="True if horse has no prior HK race runs")
 
-    @field_validator("open_odds", mode="before")
+    @field_validator("open_odds", "place_odds", mode="before")
     @classmethod
-    def _empty_open_odds_to_none(cls, value: object) -> object:
+    def _empty_optional_odds_to_none(cls, value: object) -> object:
         if value is None or value == "":
             return None
         try:
@@ -37,9 +41,9 @@ class Runner(BaseModel):
             return None
         return fval
 
-    @field_validator("non_starter", mode="before")
+    @field_validator("non_starter", "is_debut", mode="before")
     @classmethod
-    def _parse_non_starter(cls, value: object) -> bool:
+    def _parse_bool_flag(cls, value: object) -> bool:
         if value is None or value == "":
             return False
         if isinstance(value, bool):
@@ -93,6 +97,7 @@ class RunnerPrediction(BaseModel):
     jt_score: float
     win_odds: float
     open_odds: Optional[float] = None
+    place_odds: Optional[float] = None
     fair_market_prob: float
     model_prob: float
     edge_pct: float
@@ -114,9 +119,15 @@ class Prediction(BaseModel):
     market_overround: float
     takeout_pct: float
     strategy: StrategyType
+    model_mode: str = "benter_log_anchor"
     bankroll_hkd: float
     kelly_multiplier: float
     active_runner_count: int
     excluded_runner_count: int
+    debut_runner_count: int = 0
+    top_prob_margin_pct: float = 0.0
+    confidence_tier: ConfidenceTier = "LOW"
+    action_signal: ActionSignal = "SKIP"
+    skip_reasons: list[str] = Field(default_factory=list)
     best_pick: Optional[RunnerPrediction] = None
     runners: list[RunnerPrediction] = Field(default_factory=list)
