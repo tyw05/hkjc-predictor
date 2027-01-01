@@ -44,6 +44,14 @@ python -m src.cli snapshot --provider csv --input data/sample_race.csv --minutes
 
 # 4. 查詢已儲存嘅賽事賠率歷史
 python -m src.cli history --race-id ST_20261229_R03
+
+# 5. 離線蒙地卡羅模擬（Win / Place、--only-bet 高信心篩選、--edge 優勢測試）
+python -m src.cli simulate --trials 500 --bets 30 --stake 10 --bet-type win --only-bet
+python -m src.cli simulate --trials 500 --bets 30 --stake 10 --bet-type place --only-bet
+python -m src.cli simulate --trials 500 --bets 30 --stake 10 --bet-type win --edge 0.6 --export-json out/sim.json
+
+# 6. 用真實歷史賽果 CSV 回測模擬（CSV 需包含 won 或 result 欄位）
+python -m src.cli simulate --input path/to/historical_results.csv --bets 30 --stake 10 --bet-type place --only-bet
 ```
 
 ### 3. 啟動 FastAPI 服務
@@ -57,6 +65,7 @@ uvicorn src.api:app --reload --port 8000
 - `GET /analyze?provider=mock&strategy=ev&bankroll=10000&kelly=0.25` — 即時分析指定數據源
 - `POST /analyze/csv` — 上載 CSV 檔案（`multipart/form-data` 欄位 `file`），即時回傳分析 JSON
 - `GET /races/{race_id}/snapshots` — 取得該場歷史賠率時間序列（同時提供 `by_horse` 結構方便接 Chart.js）
+- `GET /simulate?trials=500&bets=30&stake=10&bet_type=place&only_bet=true` — 執行離線蒙地卡羅模擬並回傳 JSON 分佈結果
 
 ### 4. 設定外部 Live Adapter（可選）
 
@@ -97,13 +106,15 @@ hkjc-predictor/
 │   │   ├── csv_provider.py      # 讀取本地 CSV / JSON 排位及賠率
 │   │   └── hkjc_adapter.py      # 可插拔外部 REST / GraphQL adapter（含 rate limit / retry / cache）
 │   ├── storage.py               # SQLite 快照寫入與查詢
-│   ├── engine.py                # 去水、Softmax 評分、EV、Kelly 計算
+│   ├── engine.py                # 去水、Softmax/Benter 評分、EV、Kelly 計算
+│   ├── simulator.py             # 蒙地卡羅與歷史 CSV 回測模擬引擎
 │   ├── reporter.py              # CLI 表格、CSV/JSON 匯出、Gemini 摘要生成
 │   ├── cli.py                   # argparse CLI 入口
 │   └── api.py                   # FastAPI endpoints（支援 CORS）
 └── tests/
     ├── test_engine.py
     ├── test_csv_provider.py
+    ├── test_simulator.py
     ├── test_storage_api.py
     └── test_hkjc_adapter.py
 ```

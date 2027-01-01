@@ -15,6 +15,7 @@ from src.models import Prediction, StrategyType
 from src.providers.csv_provider import CsvRaceProvider, parse_races_from_csv_bytes
 from src.providers.hkjc_adapter import HKJCLiveAdapter
 from src.providers.mock_provider import MockRaceProvider
+from src.simulator import BetType, SimulationResult, run_monte_carlo_simulation
 from src.storage import SnapshotStore
 
 
@@ -148,6 +149,33 @@ def create_app(
             "snapshots": [s.model_dump(mode="json") for s in snapshots],
             "by_horse": [by_horse[no] for no in sorted(by_horse.keys())],
         }
+
+    @app.get("/simulate", response_model=SimulationResult)
+    def simulate(
+        trials: int = Query(default=500, ge=10, le=5000),
+        bets: int = Query(default=30, ge=1, le=200),
+        pool_races: int = Query(default=200, ge=20, le=1000),
+        stake: float = Query(default=10.0, gt=0),
+        strategy: StrategyType = Query(default="win"),
+        bet_type: BetType = Query(default="win"),
+        only_bet: bool = Query(default=False),
+        takeout: float = Query(default=18.5, ge=0.0, le=40.0),
+        edge: float = Query(default=0.0, ge=0.0, le=1.0),
+        seed: int = Query(default=2027),
+    ) -> SimulationResult:
+        return run_monte_carlo_simulation(
+            trials=trials,
+            bets_per_trial=bets,
+            pool_races=pool_races,
+            stake_hkd=stake,
+            strategy=strategy,
+            bet_type=bet_type,
+            only_bet_signal=only_bet,
+            takeout_pct=takeout,
+            signal_edge=edge,
+            seed=seed,
+            config=app_config,
+        )
 
     return app
 

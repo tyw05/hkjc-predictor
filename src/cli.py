@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Optional
@@ -14,6 +15,11 @@ from src.providers.csv_provider import CsvRaceProvider
 from src.providers.hkjc_adapter import HKJCLiveAdapter
 from src.providers.mock_provider import MockRaceProvider
 from src.reporter import build_gemini_prompt, export_csv, export_json, format_cli_table
+from src.simulator import (
+    format_simulation_report,
+    run_csv_backtest_simulation,
+    run_monte_carlo_simulation,
+)
 from src.storage import SnapshotStore
 
 
@@ -154,6 +160,83 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional SQLite database path (defaults to config.yaml storage.sqlite_path).",
     )
 
+    # Subcommand: simulate
+    sim_cmd = subparsers.add_parser(
+        "simulate",
+        help="Run offline Monte Carlo or historical CSV replay simulation.",
+    )
+    sim_cmd.add_argument(
+        "--input",
+        type=str,
+        default=None,
+        help="Optional historical CSV path containing 'won' or 'result' column (omit for synthetic Monte Carlo).",
+    )
+    sim_cmd.add_argument(
+        "--trials",
+        type=int,
+        default=1000,
+        help="Number of Monte Carlo bootstrap trials (default: 1000).",
+    )
+    sim_cmd.add_argument(
+        "--bets",
+        type=int,
+        default=30,
+        help="Number of bets per simulated trial/season (default: 30).",
+    )
+    sim_cmd.add_argument(
+        "--pool-races",
+        type=int,
+        default=300,
+        help="Synthetic race pool size for Monte Carlo mode (default: 300).",
+    )
+    sim_cmd.add_argument(
+        "--stake",
+        type=float,
+        default=10.0,
+        help="Flat stake per bet in HKD (default: 10.0).",
+    )
+    sim_cmd.add_argument(
+        "--strategy",
+        choices=["ev", "win", "kelly"],
+        default="win",
+        help="Selection strategy (default: win).",
+    )
+    sim_cmd.add_argument(
+        "--bet-type",
+        choices=["win", "place"],
+        default="win",
+        help="Bet pool type: win or place (default: win).",
+    )
+    sim_cmd.add_argument(
+        "--only-bet",
+        action="store_true",
+        help="Only bet on races flagged with action_signal == 'BET'.",
+    )
+    sim_cmd.add_argument(
+        "--takeout",
+        type=float,
+        default=18.5,
+        help="Synthetic takeout percentage for Monte Carlo mode (default: 18.5).",
+    )
+    sim_cmd.add_argument(
+        "--edge",
+        type=float,
+        default=0.0,
+        help="Synthetic private fundamental signal edge in [0.0, 1.0] (default: 0.0).",
+    )
+    sim_cmd.add_argument(
+        "--seed",
+        type=int,
+        default=2027,
+        help="Random seed for reproducible simulation (default: 2027).",
+    )
+    sim_cmd.add_argument(
+        "--export-json",
+        type=str,
+        default=None,
+        help="Optional file path to export simulation result as JSON.",
+    )
+
     return parser
 
 
@@ -220,6 +303,46 @@ def main(argv: Optional[list[str]] = None) -> int:
                 f"  {snap.captured_at} | {mtp:>6} | #{snap.horse_no:>2} {snap.horse_name} "
                 f"| odds={snap.win_odds:.2f} (open={snap.open_odds})"
             )
+        return 0
+
+    if args.command == "simulate":
+        if args.input:
+            result = run_csv_backtest_simulation(
+                csv_path=args.input,
+                trials=args.trials,
+                bets_per_trial=args.bets,
+                stake_hkd=args.stake,
+                strategy=args.strategy,
+                bet_type=args.bet_type,
+                only_bet_signal=args.only_bet,
+                seed=args.seed,
+                config=config,
+            )
+        else:
+            result = run_monte_carlo_simulation(
+                trials=args.trials,
+                bets_per_trial=args.bets,
+                pool_races=args.pool_races,
+                stake_hkd=args.stake,
+                strategy=args.strategy,
+                bet_type=args.bet_type,
+                only_bet_signal=args.only_bet,
+                takeout_pct=args.takeout,
+                signal_edge=args.edge,
+                seed=args.seed,
+                config=config,
+            )
+        print(format_simulation_report(result))
+
+        if args.export_json:
+            out_path = Path(args.export_json)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(
+                json.dumps(result.model_dump(mode="json"), ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            print(f"[Saved JSON] {out_path}")
+
         return 0
 
     parser.print_help()
